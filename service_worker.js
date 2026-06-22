@@ -2,6 +2,9 @@
 
 console.log("QuietTech WebDAV Drive service worker initialized.");
 
+// Active handle registry to persist file descriptors
+const openFileHandles = new Map();
+
 // -------------------------------------------------------------
 // Helper Functions for Configuration and Authentication
 // -------------------------------------------------------------
@@ -100,6 +103,20 @@ function getBaseName(path) {
   const filtered = parts.filter(p => p !== "");
   if (filtered.length === 0) return "/";
   return filtered[filtered.length - 1];
+}
+
+// -------------------------------------------------------------
+// URL and Auth Resolvers for File Operations
+// -------------------------------------------------------------
+
+async function getTargetUrl(fileSystemId, filePath) {
+  const conn = await getConnection(fileSystemId);
+  return buildRequestUrl(conn.url, filePath);
+}
+
+async function getAuth(fileSystemId) {
+  const conn = await getConnection(fileSystemId);
+  return getAuthHeader(conn.username, conn.password);
 }
 
 // -------------------------------------------------------------
@@ -262,6 +279,75 @@ chrome.fileSystemProvider.onReadDirectoryRequested.addListener(async (options, o
   } catch (err) {
     console.error("onReadDirectoryRequested error:", err);
     onError(mapErrorToProviderError(err));
+  }
+});
+
+// Open File Interception
+chrome.fileSystemProvider.onOpenFileRequested.addListener((options, onSuccess, onError) => {
+  console.log("OpenFile requested for path:", options.filePath, "mode:", options.mode);
+  const handleId = Math.floor(Math.random() * 1000000);
+  openFileHandles.set(handleId, { filePath: options.filePath });
+  onSuccess(handleId);
+});
+
+// Read File (Chunk Streaming) Interception
+chrome.fileSystemProvider.onReadFileRequested.addListener(async (options, onSuccess, onError) => {
+  console.log("ReadFile requested. Handle:", options.openRequestId, "offset:", options.offset, "length:", options.length);
+  const handle = openFileHandles.get(options.openRequestId);
+  if (!handle) {
+    console.error("ReadFile failed: invalid operation, handle not found.");
+    onError("INVALID_OPERATION");
+    return;
+  }
+
+  try {
+    const targetUrl = await getTargetUrl(options.fileSystemId, handle.filePath);
+    const credentials = await getAuth(options.fileSystemId);
+    
+    // Construct Range Header for memory efficient chunk requests
+    const rangeHeader = `bytes=${options.offset}-${options.offset + options.length - 1}`;
+    
+    const response = await fetch(targetUrl, {
+      method: "GET",
+      headers: {
+        "Authorization": credentials,
+        "Range": rangeHeader
+      }
+    });
+
+    if (response.status === 200 || response.status === 206) {
+      let buffer = await response.arrayBuffer();
+      
+      // Fallback: If server ignored Range header and returned full content (200 OK), slice it locally
+      if (response.status === 200) {
+        buffer = buffer.slice(options.offset, options.offset + options.length);
+      }
+      
+      onSuccess(buffer, false); // false maps to 'no additional chunking segments remaining for this explicit query'
+    } else {
+      console.error("ReadFile HTTP Error status:", response.status);
+      if (response.status === 404) {
+        onError("NOT_FOUND");
+      } else if (response.status === 401 || response.status === 403) {
+        onError("ACCESS_DENIED");
+      } else {
+        onError("IO");
+      }
+    }
+  } catch (err) {
+    console.error("ReadFile network exception:", err);
+    onError("IO");
+  }
+});
+
+// Close File Interception
+chrome.fileSystemProvider.onCloseFileRequested.addListener((options, onSuccess, onError) => {
+  console.log("CloseFile requested for handle:", options.openRequestId);
+  const deleted = openFileHandles.delete(options.openRequestId);
+  if (deleted) {
+    onSuccess();
+  } else {
+    onError("INVALID_OPERATION");
   }
 });
 
