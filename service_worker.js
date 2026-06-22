@@ -2,8 +2,63 @@
 
 console.log("QuietTech WebDAV Drive service worker initialized.");
 
-// Active handle registry to persist file descriptors
+// Active handle registry to persist file descriptors in memory
 const openFileHandles = new Map();
+
+// -------------------------------------------------------------
+// Storage Persistence Helpers for Service Worker Lifecycles
+// -------------------------------------------------------------
+
+// Save an active file handle and its buffer state to chrome.storage.local
+async function saveHandleToStorage(handleId, handle) {
+  const key = `handle_${handleId}`;
+  try {
+    await chrome.storage.local.set({
+      [key]: {
+        filePath: handle.filePath,
+        mode: handle.mode,
+        buffer: handle.buffer.buffer, // Store raw ArrayBuffer
+        isDirty: handle.isDirty
+      }
+    });
+  } catch (err) {
+    console.error("Failed to save handle state to storage:", err);
+  }
+}
+
+// Remove handle state from storage upon closure
+async function removeHandleFromStorage(handleId) {
+  const key = `handle_${handleId}`;
+  try {
+    await chrome.storage.local.remove(key);
+  } catch (err) {
+    console.error("Failed to remove handle state from storage:", err);
+  }
+}
+
+// Restore handles from storage during service worker startup
+async function restoreOpenFileHandles() {
+  try {
+    const allData = await chrome.storage.local.get(null);
+    for (const [key, value] of Object.entries(allData)) {
+      if (key.startsWith("handle_")) {
+        const handleId = parseInt(key.substring(7), 10);
+        openFileHandles.set(handleId, {
+          filePath: value.filePath,
+          mode: value.mode,
+          buffer: new Uint8Array(value.buffer),
+          isDirty: value.isDirty
+        });
+      }
+    }
+    console.log(`Restored ${openFileHandles.size} file handle(s) from storage.`);
+  } catch (err) {
+    console.error("Failed to restore open file handles:", err);
+  }
+}
+
+// Run state restoration instantly on service worker activation
+restoreOpenFileHandles();
 
 // -------------------------------------------------------------
 // Helper Functions for Configuration and Authentication
@@ -119,6 +174,16 @@ async function getAuth(fileSystemId) {
   return getAuthHeader(conn.username, conn.password);
 }
 
+// Find an active write handle matching a specific path
+function getOpenFileHandleByPath(filePath) {
+  for (const [handleId, handle] of openFileHandles.entries()) {
+    if (handle.filePath === filePath && handle.mode === "WRITE") {
+      return { handleId, handle };
+    }
+  }
+  return null;
+}
+
 // -------------------------------------------------------------
 // XML Parsing Engine (Pure JS Tokenizer)
 // -------------------------------------------------------------
@@ -173,7 +238,7 @@ function parsePropfindResponse(xmlText, endpointUrl) {
 }
 
 // -------------------------------------------------------------
-// WebDAV PROPFIND Request Logic
+// WebDAV Request Wrappers
 // -------------------------------------------------------------
 
 async function executeWebDAVPropfind(fileSystemId, entryPath, depth) {
@@ -222,6 +287,55 @@ async function executeWebDAVPropfind(fileSystemId, entryPath, depth) {
   return list;
 }
 
+// Execute basic WebDAV HTTP Call (e.g. DELETE, MKCOL, MOVE, COPY)
+async function executeWebDAVHttpCall(fileSystemId, path, method, extraHeaders = {}) {
+  const targetUrl = await getTargetUrl(fileSystemId, path);
+  const credentials = await getAuth(fileSystemId);
+  
+  const headers = {
+    "Authorization": credentials,
+    ...extraHeaders
+  };
+  
+  const response = await fetch(targetUrl, {
+    method: method,
+    headers: headers
+  });
+  
+  if (!response.ok) {
+    if (response.status === 404) {
+      throw new Error("NOT_FOUND");
+    } else if (response.status === 401 || response.status === 403) {
+      throw new Error("ACCESS_DENIED");
+    } else {
+      throw new Error("IO");
+    }
+  }
+}
+
+// Write file directly to the WebDAV host using PUT
+async function executeWebDAVWrite(fileSystemId, filePath, bodyBuffer) {
+  const targetUrl = await getTargetUrl(fileSystemId, filePath);
+  const credentials = await getAuth(fileSystemId);
+  
+  const response = await fetch(targetUrl, {
+    method: "PUT",
+    headers: {
+      "Authorization": credentials,
+      "Content-Type": "application/octet-stream"
+    },
+    body: bodyBuffer
+  });
+  
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      throw new Error("ACCESS_DENIED");
+    } else {
+      throw new Error("IO");
+    }
+  }
+}
+
 // -------------------------------------------------------------
 // Chrome File System Provider (FSP) Listeners
 // -------------------------------------------------------------
@@ -230,7 +344,6 @@ async function executeWebDAVPropfind(fileSystemId, entryPath, depth) {
 chrome.fileSystemProvider.onGetMetadataRequested.addListener(async (options, onSuccess, onError) => {
   console.log("Metadata requested for path:", options.entryPath);
   try {
-    // If root path "/" is requested, return root directory structure instantly
     if (options.entryPath === "/") {
       onSuccess({
         isDirectory: true,
@@ -275,7 +388,7 @@ chrome.fileSystemProvider.onReadDirectoryRequested.addListener(async (options, o
         modificationTime: item.modificationTime
       }));
       
-    onSuccess(filteredList, false); // false signifies pagination complete
+    onSuccess(filteredList, false);
   } catch (err) {
     console.error("onReadDirectoryRequested error:", err);
     onError(mapErrorToProviderError(err));
@@ -283,13 +396,46 @@ chrome.fileSystemProvider.onReadDirectoryRequested.addListener(async (options, o
 });
 
 // Open File Interception
-chrome.fileSystemProvider.onOpenFileRequested.addListener((options, onSuccess, onError) => {
+chrome.fileSystemProvider.onOpenFileRequested.addListener(async (options, onSuccess, onError) => {
   console.log("OpenFile requested for path:", options.filePath, "mode:", options.mode);
-  openFileHandles.set(options.requestId, { filePath: options.filePath });
-  onSuccess();
+  try {
+    let buffer = new Uint8Array(0);
+    
+    // Pre-load content for WRITE mode so we support partial edits and appends
+    if (options.mode === "WRITE") {
+      try {
+        const targetUrl = await getTargetUrl(options.fileSystemId, options.filePath);
+        const credentials = await getAuth(options.fileSystemId);
+        const response = await fetch(targetUrl, {
+          method: "GET",
+          headers: { "Authorization": credentials }
+        });
+        if (response.ok) {
+          const ab = await response.arrayBuffer();
+          buffer = new Uint8Array(ab);
+        }
+      } catch (e) {
+        console.log("Pre-fetch failed or file is new, initializing empty buffer.", e);
+      }
+    }
+    
+    const handle = {
+      filePath: options.filePath,
+      mode: options.mode,
+      buffer: buffer,
+      isDirty: false
+    };
+    
+    openFileHandles.set(options.requestId, handle);
+    await saveHandleToStorage(options.requestId, handle);
+    onSuccess();
+  } catch (err) {
+    console.error("OpenFile failed:", err);
+    onError("FAILED");
+  }
 });
 
-// Read File (Chunk Streaming) Interception
+// Read File Interception
 chrome.fileSystemProvider.onReadFileRequested.addListener(async (options, onSuccess, onError) => {
   console.log("ReadFile requested. Handle:", options.openRequestId, "offset:", options.offset, "length:", options.length);
   const handle = openFileHandles.get(options.openRequestId);
@@ -302,8 +448,6 @@ chrome.fileSystemProvider.onReadFileRequested.addListener(async (options, onSucc
   try {
     const targetUrl = await getTargetUrl(options.fileSystemId, handle.filePath);
     const credentials = await getAuth(options.fileSystemId);
-    
-    // Construct Range Header for memory efficient chunk requests
     const rangeHeader = `bytes=${options.offset}-${options.offset + options.length - 1}`;
     
     const response = await fetch(targetUrl, {
@@ -316,13 +460,10 @@ chrome.fileSystemProvider.onReadFileRequested.addListener(async (options, onSucc
 
     if (response.status === 200 || response.status === 206) {
       let buffer = await response.arrayBuffer();
-      
-      // Fallback: If server ignored Range header and returned full content (200 OK), slice it locally
       if (response.status === 200) {
         buffer = buffer.slice(options.offset, options.offset + options.length);
       }
-      
-      onSuccess(buffer, false); // false maps to 'no additional chunking segments remaining for this explicit query'
+      onSuccess(buffer, false);
     } else {
       console.error("ReadFile HTTP Error status:", response.status);
       if (response.status === 404) {
@@ -339,14 +480,159 @@ chrome.fileSystemProvider.onReadFileRequested.addListener(async (options, onSucc
   }
 });
 
-// Close File Interception
-chrome.fileSystemProvider.onCloseFileRequested.addListener((options, onSuccess, onError) => {
+// Close File Interception (Flushes in-memory cache to WebDAV using PUT on close)
+chrome.fileSystemProvider.onCloseFileRequested.addListener(async (options, onSuccess, onError) => {
   console.log("CloseFile requested for handle:", options.openRequestId);
-  const deleted = openFileHandles.delete(options.openRequestId);
-  if (deleted) {
-    onSuccess();
-  } else {
+  const handle = openFileHandles.get(options.openRequestId);
+  if (!handle) {
     onError("INVALID_OPERATION");
+    return;
+  }
+
+  try {
+    if (handle.mode === "WRITE" && handle.isDirty) {
+      console.log("Flushing dirty buffer to WebDAV server for path:", handle.filePath);
+      await executeWebDAVWrite(options.fileSystemId, handle.filePath, handle.buffer);
+    }
+    
+    openFileHandles.delete(options.openRequestId);
+    await removeHandleFromStorage(options.openRequestId);
+    onSuccess();
+  } catch (err) {
+    console.error("CloseFile write flush failed:", err);
+    onError(mapErrorToProviderError(err));
+  }
+});
+
+// Write File Interception (Caches writes in memory/storage dynamically)
+chrome.fileSystemProvider.onWriteFileRequested.addListener(async (options, onSuccess, onError) => {
+  console.log("WriteFile requested. Handle:", options.openRequestId, "offset:", options.offset, "length:", options.data.byteLength);
+  const handle = openFileHandles.get(options.openRequestId);
+  if (!handle) {
+    console.error("WriteFile failed: handle not found.");
+    onError("INVALID_OPERATION");
+    return;
+  }
+
+  try {
+    const chunk = new Uint8Array(options.data);
+    const endPosition = options.offset + chunk.length;
+    
+    // Dynamically resize buffer to accommodate incoming offsets
+    if (endPosition > handle.buffer.length) {
+      const newBuffer = new Uint8Array(endPosition);
+      newBuffer.set(handle.buffer);
+      handle.buffer = newBuffer;
+    }
+    
+    // Inject chunk at designated offset
+    handle.buffer.set(chunk, options.offset);
+    handle.isDirty = true;
+    
+    // Save state update to storage to survive SW restarts
+    await saveHandleToStorage(options.openRequestId, handle);
+    onSuccess();
+  } catch (err) {
+    console.error("WriteFile error:", err);
+    onError("IO");
+  }
+});
+
+// Truncate File Interception (Sets new size for cached buffer or server file)
+chrome.fileSystemProvider.onTruncateRequested.addListener(async (options, onSuccess, onError) => {
+  console.log("Truncate requested for path:", options.filePath, "length:", options.length);
+  try {
+    const match = getOpenFileHandleByPath(options.filePath);
+    if (match) {
+      const { handleId, handle } = match;
+      const newBuffer = new Uint8Array(options.length);
+      newBuffer.set(handle.buffer.subarray(0, Math.min(handle.buffer.length, options.length)));
+      handle.buffer = newBuffer;
+      handle.isDirty = true;
+      await saveHandleToStorage(handleId, handle);
+      onSuccess();
+    } else {
+      // Direct Truncate roundtrip (rare under standard FSP flows, but supported)
+      const targetUrl = await getTargetUrl(options.fileSystemId, options.filePath);
+      const credentials = await getAuth(options.fileSystemId);
+      const response = await fetch(targetUrl, { headers: { "Authorization": credentials } });
+      let data = new ArrayBuffer(0);
+      if (response.ok) {
+        data = await response.arrayBuffer();
+      }
+      const sliced = data.slice(0, options.length);
+      await executeWebDAVWrite(options.fileSystemId, options.filePath, sliced);
+      onSuccess();
+    }
+  } catch (err) {
+    console.error("Truncate error:", err);
+    onError(mapErrorToProviderError(err));
+  }
+});
+
+// Create File Interception (Initializes empty resource on server)
+chrome.fileSystemProvider.onCreateFileRequested.addListener(async (options, onSuccess, onError) => {
+  console.log("CreateFile requested for path:", options.filePath);
+  try {
+    await executeWebDAVWrite(options.fileSystemId, options.filePath, new ArrayBuffer(0));
+    onSuccess();
+  } catch (err) {
+    console.error("CreateFile error:", err);
+    onError(mapErrorToProviderError(err));
+  }
+});
+
+// Create Directory Interception
+chrome.fileSystemProvider.onCreateDirectoryRequested.addListener(async (options, onSuccess, onError) => {
+  console.log("CreateDirectory requested for path:", options.directoryPath);
+  try {
+    await executeWebDAVHttpCall(options.fileSystemId, options.directoryPath, "MKCOL");
+    onSuccess();
+  } catch (err) {
+    console.error("CreateDirectory error:", err);
+    onError(mapErrorToProviderError(err));
+  }
+});
+
+// Delete Entry Interception (Files and directories)
+chrome.fileSystemProvider.onDeleteEntryRequested.addListener(async (options, onSuccess, onError) => {
+  console.log("DeleteEntry requested for path:", options.entryPath, "recursive:", options.recursive);
+  try {
+    await executeWebDAVHttpCall(options.fileSystemId, options.entryPath, "DELETE");
+    onSuccess();
+  } catch (err) {
+    console.error("DeleteEntry error:", err);
+    onError(mapErrorToProviderError(err));
+  }
+});
+
+// Move Entry Interception (Renames and relocates files/folders)
+chrome.fileSystemProvider.onMoveEntryRequested.addListener(async (options, onSuccess, onError) => {
+  console.log("MoveEntry requested from:", options.sourcePath, "to:", options.targetPath);
+  try {
+    const destinationUrl = await getTargetUrl(options.fileSystemId, options.targetPath);
+    await executeWebDAVHttpCall(options.fileSystemId, options.sourcePath, "MOVE", {
+      "Destination": destinationUrl
+    });
+    onSuccess();
+  } catch (err) {
+    console.error("MoveEntry error:", err);
+    onError(mapErrorToProviderError(err));
+  }
+});
+
+// Copy Entry Interception (Copies files/folders on server side)
+chrome.fileSystemProvider.onCopyEntryRequested.addListener(async (options, onSuccess, onError) => {
+  console.log("CopyEntry requested from:", options.sourcePath, "to:", options.targetPath);
+  try {
+    const destinationUrl = await getTargetUrl(options.fileSystemId, options.targetPath);
+    await executeWebDAVHttpCall(options.fileSystemId, options.sourcePath, "COPY", {
+      "Destination": destinationUrl
+    });
+    onSuccess();
+  } catch (err) {
+    console.error("CopyEntry error:", err);
+    onError(mapErrorToProviderError(err));
   }
 });
 
