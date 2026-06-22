@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QuietTech WebDAV Mount</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="card">
+    <div class="header">
+      <div class="logo-container">
+        <!-- SVG WebDAV drive icon with nice gradient -->
+        <svg class="logo" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="logo-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#8B5CF6" />
+              <stop offset="100%" stop-color="#06B6D4" />
+            </linearGradient>
+          </defs>
+          <path d="M12 2L2 7L12 12L22 7L12 2Z" fill="url(#logo-grad)"/>
+          <path d="M2 17L12 22L22 17" stroke="url(#logo-grad)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M2 12L12 17L22 12" stroke="url(#logo-grad)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <h1>QuietTech WebDAV</h1>
+      <p class="subtitle">Mount remote storage to ChromeOS Files</p>
+    </div>
+
+    <form id="mountForm">
+      <div class="input-group">
+        <label for="davUrl">Endpoint URL</label>
+        <div class="input-wrapper">
+          <input type="url" id="davUrl" name="davUrl" placeholder="https://example.com/dav/" required autocomplete="url">
+          <span class="focus-border"></span>
+        </div>
+        <span class="error-msg" id="urlError"></span>
+      </div>
+
+      <div class="input-row">
+        <div class="input-group">
+          <label for="davUser">Username</label>
+          <div class="input-wrapper">
+            <input type="text" id="davUser" name="davUser" placeholder="admin" required autocomplete="username">
+            <span class="focus-border"></span>
+          </div>
+        </div>
+
+        <div class="input-group">
+          <label for="davPassword">Password / Token</label>
+          <div class="input-wrapper">
+            <input type="password" id="davPassword" name="davPassword" placeholder="••••••••" required autocomplete="current-password">
+            <span class="focus-border"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="status-container" id="statusMessage" style="display: none;">
+        <span class="status-icon"></span>
+        <span class="status-text">Mounting your WebDAV drive...</span>
+      </div>
+
+      <button type="submit" id="mountBtn" class="mount-button">
+        <span>Mount Drive</span>
+        <div class="button-glow"></div>
+      </button>
+    </form>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>
