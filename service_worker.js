@@ -285,9 +285,8 @@ chrome.fileSystemProvider.onReadDirectoryRequested.addListener(async (options, o
 // Open File Interception
 chrome.fileSystemProvider.onOpenFileRequested.addListener((options, onSuccess, onError) => {
   console.log("OpenFile requested for path:", options.filePath, "mode:", options.mode);
-  const handleId = Math.floor(Math.random() * 1000000);
-  openFileHandles.set(handleId, { filePath: options.filePath });
-  onSuccess(handleId);
+  openFileHandles.set(options.requestId, { filePath: options.filePath });
+  onSuccess();
 });
 
 // Read File (Chunk Streaming) Interception
