@@ -130,6 +130,13 @@ body {
 .logo {
   width: 32px;
   height: 32px;
+  transition: filter var(--md-transition-duration) var(--md-ease-standard);
+}
+
+@media (prefers-color-scheme: dark) {
+  .logo {
+    filter: invert(0.9) brightness(1.8);
+  }
 }
 
 h1 {
