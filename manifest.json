@@ -13,8 +13,5 @@
     "watchable": false,
     "multiple_mounts": true,
     "source": "network"
-  },
-  "action": {
-    "default_popup": "ui/popup.html"
   }
 }
