@@ -779,8 +779,30 @@ chrome.windows.onRemoved.addListener((windowId) => {
     activeWindowId = null;
     activeWindowType = null;
     activeConfigureRequestId = null;
+    activeValidationHost = null; // Reset validation host tracking on window close
   }
 });
+
+// WebRequest Authentication handler to suppress the browser popup dialog on 401s during validation
+let activeValidationHost = null;
+
+chrome.webRequest.onAuthRequired.addListener(
+  (details, callback) => {
+    if (activeValidationHost) {
+      try {
+        const urlObj = new URL(details.url);
+        if (urlObj.hostname === activeValidationHost) {
+          console.log(`onAuthRequired intercepted for validation host ${activeValidationHost}, cancelling request to suppress popup.`);
+          callback({ cancel: true });
+          return;
+        }
+      } catch (e) {}
+    }
+    callback({});
+  },
+  { urls: ["<all_urls>"] },
+  ["asyncBlocking"]
+);
 
 // Listen for completion messages from the UI connection settings page
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -797,6 +819,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     activeWindowId = null;
     activeWindowType = null;
+    activeValidationHost = null;
     sendResponse({ status: "ok" });
   } else if (message.type === "CONFIGURE_COMPLETED") {
     const reqId = parseInt(message.requestId, 10);
@@ -814,6 +837,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     activeWindowId = null;
     activeWindowType = null;
     activeConfigureRequestId = null;
+    activeValidationHost = null;
+    sendResponse({ status: "ok" });
+  } else if (message.type === "PREPARE_VALIDATION") {
+    activeValidationHost = message.host;
+    console.log(`Prepared validation for host: ${activeValidationHost}`);
+    sendResponse({ status: "ok" });
+  } else if (message.type === "CLEAN_VALIDATION") {
+    activeValidationHost = null;
+    console.log("Cleaned validation host.");
     sendResponse({ status: "ok" });
   }
 });

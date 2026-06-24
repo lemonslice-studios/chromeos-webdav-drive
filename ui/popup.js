@@ -76,6 +76,91 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Prepare UI state for loading
     mountBtn.disabled = true;
     statusContainer.style.display = 'flex';
+    
+    // Reset status styles from any previous failed attempts
+    statusContainer.style.background = '';
+    statusContainer.style.borderColor = '';
+    statusText.style.color = '';
+    const statusIcon = statusContainer.querySelector('.status-icon');
+    if (statusIcon) statusIcon.style.display = 'block';
+
+    statusText.textContent = 'Verifying connection to WebDAV server...';
+
+    // Register temporary netRequest rule for the validation host
+    let host = "";
+    try {
+      const urlObj = new URL(url);
+      host = urlObj.hostname;
+    } catch (e) {}
+
+    if (host) {
+      try {
+        await chrome.runtime.sendMessage({
+          type: "PREPARE_VALIDATION",
+          host: host
+        });
+      } catch (e) {
+        console.warn("Failed to register validation rule, proceeding anyway:", e);
+      }
+    }
+
+    // Verify connection details before mounting/saving
+    try {
+      const authHeader = `Basic ${btoa(`${username}:${password}`)}`;
+      const body = `<?xml version="1.0" encoding="utf-8" ?>
+<d:propfind xmlns:d="DAV:">
+  <d:prop>
+    <d:resourcetype/>
+  </d:prop>
+</d:propfind>`;
+
+      const response = await fetch(url, {
+        method: "PROPFIND",
+        headers: {
+          "Authorization": authHeader,
+          "Depth": "0",
+          "Content-Type": 'application/xml; charset="utf-8"'
+        },
+        body: body
+      });
+
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) {
+          throw new Error("Invalid username or password");
+        } else if (response.status === 404) {
+          throw new Error("WebDAV endpoint URL not found (404)");
+        } else {
+          throw new Error(`Server returned HTTP ${response.status}`);
+        }
+      }
+      
+      // Clean up temporary validation rules (any saved connections will be registered permanently later)
+      try {
+        await chrome.runtime.sendMessage({ type: "CLEAN_VALIDATION" });
+      } catch (e) {}
+    } catch (err) {
+      console.error("Connection validation failed:", err);
+      
+      // Clean up temporary validation rules
+      try {
+        await chrome.runtime.sendMessage({ type: "CLEAN_VALIDATION" });
+      } catch (e) {}
+
+      let errMsg = err.message || err;
+      if (err instanceof TypeError) {
+        errMsg = "Failed to connect to server. Check URL or internet connection.";
+      }
+      
+      // Update UI with connection failure state using M3 error styling
+      statusText.textContent = `Connection Failed: ${errMsg}`;
+      statusContainer.style.background = 'var(--md-sys-color-error-container)';
+      statusContainer.style.borderColor = 'var(--md-sys-color-error)';
+      statusText.style.color = 'var(--md-sys-color-on-error-container)';
+      if (statusIcon) statusIcon.style.display = 'none';
+      
+      mountBtn.disabled = false;
+      return; // Stop here, do not save or mount
+    }
 
     if (isConfigureMode) {
       statusText.textContent = 'Updating connection settings...';
@@ -144,9 +229,9 @@ document.addEventListener('DOMContentLoaded', async () => {
           if (chrome.runtime.lastError) {
             console.error("Mount Failed:", chrome.runtime.lastError.message);
             statusText.textContent = `Mount Failed: ${chrome.runtime.lastError.message}`;
-            statusContainer.style.background = 'rgba(248, 113, 113, 0.1)';
-            statusContainer.style.borderColor = 'rgba(248, 113, 113, 0.2)';
-            const statusIcon = statusContainer.querySelector('.status-icon');
+            statusContainer.style.background = 'var(--md-sys-color-error-container)';
+            statusContainer.style.borderColor = 'var(--md-sys-color-error)';
+            statusText.style.color = 'var(--md-sys-color-on-error-container)';
             if (statusIcon) statusIcon.style.display = 'none';
             
             mountBtn.disabled = false;
