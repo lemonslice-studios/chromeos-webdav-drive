@@ -5,6 +5,14 @@ console.log("QuietTech WebDAV Drive service worker initialized.");
 // Active handle registry to persist file descriptors in memory
 const openFileHandles = new Map();
 
+// Track pending FSP mount/configure requests and windows
+let pendingMountRequest = null;
+const pendingConfigureRequests = new Map();
+
+let activeWindowId = null;
+let activeWindowType = null; // "mount" or "configure"
+let activeConfigureRequestId = null;
+
 // -------------------------------------------------------------
 // Storage Persistence Helpers for Service Worker Lifecycles
 // -------------------------------------------------------------
@@ -677,6 +685,107 @@ chrome.fileSystemProvider.onUnmountRequested.addListener(async (options, onSucce
   } catch (err) {
     console.error("onUnmountRequested exception:", err);
     onError("FAILED");
+  }
+});
+
+// -------------------------------------------------------------
+// Mount and Configure Requested Handlers (UI Setup Interface)
+// -------------------------------------------------------------
+
+// Listener for system/user-initiated mount requests (e.g. from Files app Services menu)
+chrome.fileSystemProvider.onMountRequested.addListener((onSuccess, onError) => {
+  console.log("onMountRequested triggered");
+  pendingMountRequest = { success: onSuccess, error: onError };
+  
+  chrome.windows.create({
+    url: chrome.runtime.getURL("ui/popup.html?mode=mount"),
+    type: "popup",
+    width: 412,
+    height: 520
+  }, (win) => {
+    if (win) {
+      activeWindowId = win.id;
+      activeWindowType = "mount";
+    }
+  });
+});
+
+// Listener for configuring an existing mount from the Files App
+chrome.fileSystemProvider.onConfigureRequested.addListener((options, onSuccess, onError) => {
+  const { fileSystemId, requestId } = options;
+  console.log(`onConfigureRequested triggered for system: ${fileSystemId}, requestId: ${requestId}`);
+  pendingConfigureRequests.set(requestId, { success: onSuccess, error: onError });
+  
+  chrome.windows.create({
+    url: chrome.runtime.getURL(`ui/popup.html?mode=configure&fileSystemId=${encodeURIComponent(fileSystemId)}&requestId=${requestId}`),
+    type: "popup",
+    width: 412,
+    height: 520
+  }, (win) => {
+    if (win) {
+      activeWindowId = win.id;
+      activeWindowType = "configure";
+      activeConfigureRequestId = requestId;
+    }
+  });
+});
+
+// Watch for configuration/mount window closures to notify the system of cancels/aborts
+chrome.windows.onRemoved.addListener((windowId) => {
+  if (windowId === activeWindowId) {
+    if (activeWindowType === "mount") {
+      if (pendingMountRequest) {
+        console.log("Mount window closed before completion, reporting failure.");
+        pendingMountRequest.error("FAILED");
+        pendingMountRequest = null;
+      }
+    } else if (activeWindowType === "configure") {
+      if (activeConfigureRequestId && pendingConfigureRequests.has(activeConfigureRequestId)) {
+        console.log(`Configure window closed before completion for request ${activeConfigureRequestId}, reporting failure.`);
+        const callbacks = pendingConfigureRequests.get(activeConfigureRequestId);
+        callbacks.error("FAILED");
+        pendingConfigureRequests.delete(activeConfigureRequestId);
+      }
+    }
+    activeWindowId = null;
+    activeWindowType = null;
+    activeConfigureRequestId = null;
+  }
+});
+
+// Listen for completion messages from the UI connection settings page
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.type === "MOUNT_COMPLETED") {
+    if (pendingMountRequest) {
+      if (message.status === "success") {
+        console.log("Mount request completed successfully.");
+        pendingMountRequest.success();
+      } else {
+        console.error("Mount request failed:", message.error);
+        pendingMountRequest.error("FAILED");
+      }
+      pendingMountRequest = null;
+    }
+    activeWindowId = null;
+    activeWindowType = null;
+    sendResponse({ status: "ok" });
+  } else if (message.type === "CONFIGURE_COMPLETED") {
+    const reqId = parseInt(message.requestId, 10);
+    if (pendingConfigureRequests.has(reqId)) {
+      const callbacks = pendingConfigureRequests.get(reqId);
+      if (message.status === "success") {
+        console.log(`Configure request ${reqId} completed successfully.`);
+        callbacks.success();
+      } else {
+        console.error(`Configure request ${reqId} failed.`);
+        callbacks.error("FAILED");
+      }
+      pendingConfigureRequests.delete(reqId);
+    }
+    activeWindowId = null;
+    activeWindowType = null;
+    activeConfigureRequestId = null;
+    sendResponse({ status: "ok" });
   }
 });
 
