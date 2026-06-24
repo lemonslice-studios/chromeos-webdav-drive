@@ -17,15 +17,38 @@ let activeConfigureRequestId = null;
 // Storage Persistence Helpers for Service Worker Lifecycles
 // -------------------------------------------------------------
 
+// Convert Uint8Array to base64 string
+function uint8ArrayToBase64(uint8Array) {
+  let binary = "";
+  const len = uint8Array.byteLength;
+  for (let i = 0; i < len; i++) {
+    binary += String.fromCharCode(uint8Array[i]);
+  }
+  return btoa(binary);
+}
+
+// Convert base64 string to Uint8Array
+function base64ToUint8Array(base64) {
+  if (!base64) return new Uint8Array(0);
+  const binary = atob(base64);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
 // Save an active file handle and its buffer state to chrome.storage.local
 async function saveHandleToStorage(handleId, handle) {
   const key = `handle_${handleId}`;
   try {
+    const base64Buffer = uint8ArrayToBase64(handle.buffer);
     await chrome.storage.local.set({
       [key]: {
         filePath: handle.filePath,
         mode: handle.mode,
-        buffer: handle.buffer.buffer, // Store raw ArrayBuffer
+        buffer: base64Buffer, // Store base64 string
         isDirty: handle.isDirty
       }
     });
@@ -51,10 +74,11 @@ async function restoreOpenFileHandles() {
     for (const [key, value] of Object.entries(allData)) {
       if (key.startsWith("handle_")) {
         const handleId = parseInt(key.substring(7), 10);
+        const buffer = base64ToUint8Array(value.buffer);
         openFileHandles.set(handleId, {
           filePath: value.filePath,
           mode: value.mode,
-          buffer: new Uint8Array(value.buffer),
+          buffer: buffer,
           isDirty: value.isDirty
         });
       }
