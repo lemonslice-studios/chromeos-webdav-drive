@@ -489,6 +489,11 @@ chrome.fileSystemProvider.onReadFileRequested.addListener(async (options, onSucc
         buffer = buffer.slice(options.offset, options.offset + options.length);
       }
       onSuccess(buffer, false);
+    } else if (response.status === 416) {
+      // HTTP 416 (Range Not Satisfiable) indicates the offset is at or beyond EOF.
+      // We return an empty buffer and succeed to notify the Files App of EOF.
+      console.log("ReadFile HTTP 416 Range Not Satisfiable received, returning empty buffer (EOF).");
+      onSuccess(new ArrayBuffer(0), false);
     } else {
       console.error("ReadFile HTTP Error status:", response.status);
       if (response.status === 404) {
