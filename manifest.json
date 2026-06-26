@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "QuietTech WebDAV Drive",
+  "name": "WebDAV Drive",
   "version": "0.1.0",
   "permissions": ["fileSystemProvider", "storage", "unlimitedStorage", "webRequest", "webRequestAuthProvider"],
   "host_permissions": ["<all_urls>"],

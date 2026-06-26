@@ -48,7 +48,7 @@ Must explicitly declare `fileSystemProvider` and specify capabilities.
 ```json
 {
   "manifest_version": 3,
-  "name": "QuietTech WebDAV Drive",
+  "name": "WebDAV Drive",
   "version": "0.1.0",
   "permissions": ["fileSystemProvider", "storage"],
   "host_permissions": ["<all_urls>"],
@@ -103,7 +103,7 @@ chrome.fileSystemProvider.mount({
 1. Open your Chromebook's Chrome browser and navigate to `chrome://extensions/`.
 2. Enable the **Developer mode** toggle switch in the top-right corner.
 3. Click **Load unpacked** in the top-left and select the project root folder containing `manifest.json`.
-4. Click the Extension puzzle-piece icon in your toolbar, select **QuietTech WebDAV Drive**.
+4. Click the Extension puzzle-piece icon in your toolbar, select **WebDAV Drive**.
 5. Fill in dummy connection fields and click **Mount Drive**.
 6. Open the native ChromeOS Files app using the shortcut `Ctrl + Alt + M`.
 7. **Success Criteria:** Verify that a new network share titled `"WebDAV Remote"` appears cleanly in the left-hand navigation sidebar under the local downloads folder. Clicking it will spin infinitely or error out (as events are not yet wired up).

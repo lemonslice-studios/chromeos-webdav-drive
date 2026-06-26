@@ -1,6 +1,6 @@
-// service_worker.js - QuietTech WebDAV Drive Service Worker
+// service_worker.js - WebDAV Drive Service Worker
 
-console.log("QuietTech WebDAV Drive service worker initialized.");
+console.log("WebDAV Drive service worker initialized.");
 
 // Active handle registry to persist file descriptors in memory
 const openFileHandles = new Map();
@@ -851,5 +851,5 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 });
 
 chrome.runtime.onInstalled.addListener(() => {
-  console.log("QuietTech WebDAV Drive Extension installed.");
+  console.log("WebDAV Drive Extension installed.");
 });
