@@ -3,8 +3,8 @@ import cairosvg
 from PIL import Image
 
 def generate_icons():
-    svg_path = "img/webdav.svg"
-    temp_png = "img/webdav_temp.png"
+    svg_path = "src/img/webdav.svg"
+    temp_png = "src/img/webdav_temp.png"
     
     # 1. Convert SVG to a high-resolution PNG
     print("Converting SVG to temporary high-res PNG...")

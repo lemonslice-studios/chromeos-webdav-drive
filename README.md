@@ -1,4 +1,4 @@
-# WebDAV Drive
+# ChromeOS WebDAV Drive
 
 A native WebDAV File System Provider (FSP) extension for ChromeOS built with Manifest V3. This extension mounts remote WebDAV shares (such as Nextcloud, Apache, or ownCloud) directly into the navigation sidebar of the native ChromeOS Files App.
 
