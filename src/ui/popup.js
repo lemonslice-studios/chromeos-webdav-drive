@@ -270,4 +270,15 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     }
   });
+
+  // Handle footer buttons opening in new tabs
+  document.querySelectorAll('.footer-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      const url = btn.getAttribute('href');
+      if (url) {
+        chrome.tabs.create({ url });
+      }
+    });
+  });
 });
