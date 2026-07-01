@@ -137,32 +137,32 @@ function checkOnline() {
 function buildRequestUrl(endpointUrl, entryPath) {
   let url = endpointUrl;
   if (!url.endsWith("/")) url += "/";
-  
+
   // Encode each segment of the path
   const encodedParts = entryPath.split("/").map(part => encodeURIComponent(part));
   let path = encodedParts.filter((p, index) => p !== "" || index === 0).join("/");
   if (path.startsWith("/")) path = path.substring(1);
-  
+
   // Keep trailing slash if it was present in entryPath and isn't root
   if (entryPath.endsWith("/") && !path.endsWith("/") && path !== "") {
     path += "/";
   }
-  
+
   return url + path;
 }
 
 // Resolve the relative path in the mounted filesystem from href returned by server
 function getRelativePath(href, endpointUrl) {
   let decodedHref = decodeURIComponent(href);
-  
+
   // Extract path if absolute URL is returned
   if (decodedHref.startsWith("http://") || decodedHref.startsWith("https://")) {
     try {
       const hrefUrl = new URL(decodedHref);
       decodedHref = hrefUrl.pathname;
-    } catch (e) {}
+    } catch (e) { }
   }
-  
+
   let prefix = "";
   try {
     const epUrl = new URL(endpointUrl);
@@ -170,24 +170,24 @@ function getRelativePath(href, endpointUrl) {
   } catch (e) {
     prefix = endpointUrl;
   }
-  
+
   if (!prefix.endsWith("/")) prefix += "/";
-  
+
   let relPath = decodedHref;
   if (relPath.startsWith(prefix)) {
     relPath = relPath.substring(prefix.length);
   } else if (relPath.startsWith(prefix.substring(0, prefix.length - 1))) {
     relPath = relPath.substring(prefix.length - 1);
   }
-  
+
   if (!relPath.startsWith("/")) {
     relPath = "/" + relPath;
   }
-  
+
   if (relPath.endsWith("/") && relPath.length > 1) {
     relPath = relPath.slice(0, -1);
   }
-  
+
   return relPath;
 }
 
@@ -233,26 +233,26 @@ function parsePropfindResponse(xmlText, endpointUrl) {
   // Match each <d:response> or <response> tag blocks
   const responseRegex = /<[^>:]*?:?response[^>]*>([\s\S]*?)<\/[^>:]*?:?response>/gi;
   let match;
-  
+
   while ((match = responseRegex.exec(xmlText)) !== null) {
     const responseXml = match[1];
-    
+
     // Extract <d:href> or <href> content
     const hrefMatch = /<[^>:]*?:?href[^>]*>([\s\S]*?)<\/[^>:]*?:?href>/i.exec(responseXml);
     if (!hrefMatch) continue;
     const href = hrefMatch[1].trim();
-    
+
     const relPath = getRelativePath(href, endpointUrl);
     const name = getBaseName(relPath);
-    
+
     // Check if it's a directory (<collection>) within <resourcetype>
     const resourceTypeMatch = /<[^>:]*?:?resourcetype[^>]*>([\s\S]*?)<\/[^>:]*?:?resourcetype>/i.exec(responseXml);
     const isDirectory = resourceTypeMatch ? /<[^>:]*?:?collection/i.test(resourceTypeMatch[1]) : false;
-    
+
     // Extract file size <getcontentlength>
     const lengthMatch = /<[^>:]*?:?getcontentlength[^>]*>(\d+)<\/[^>:]*?:?getcontentlength>/i.exec(responseXml);
     const size = lengthMatch ? parseInt(lengthMatch[1], 10) : 0;
-    
+
     // Extract modification date <getlastmodified>
     const modifiedMatch = /<[^>:]*?:?getlastmodified[^>]*>([\s\S]*?)<\/[^>:]*?:?getlastmodified>/i.exec(responseXml);
     let modificationTime = new Date();
@@ -262,9 +262,9 @@ function parsePropfindResponse(xmlText, endpointUrl) {
         if (!isNaN(d.getTime())) {
           modificationTime = d;
         }
-      } catch (e) {}
+      } catch (e) { }
     }
-    
+
     list.push({
       name: name,
       isDirectory: isDirectory,
@@ -273,7 +273,7 @@ function parsePropfindResponse(xmlText, endpointUrl) {
       relPath: relPath
     });
   }
-  
+
   return list;
 }
 
@@ -285,7 +285,7 @@ async function executeWebDAVPropfind(fileSystemId, entryPath, depth) {
   const conn = await getConnection(fileSystemId);
   const url = buildRequestUrl(conn.url, entryPath);
   const authHeader = getAuthHeader(conn.username, conn.password);
-  
+
   const body = `<?xml version="1.0" encoding="utf-8" ?>
 <d:propfind xmlns:d="DAV:">
   <d:prop>
@@ -304,7 +304,7 @@ async function executeWebDAVPropfind(fileSystemId, entryPath, depth) {
     },
     body: body
   });
-  
+
   if (!response.ok) {
     if (response.status === 404) {
       throw new Error("NOT_FOUND");
@@ -314,10 +314,10 @@ async function executeWebDAVPropfind(fileSystemId, entryPath, depth) {
       throw new Error("IO");
     }
   }
-  
+
   const xmlText = await response.text();
   const list = parsePropfindResponse(xmlText, conn.url);
-  
+
   if (depth === 0) {
     if (list.length === 0) {
       throw new Error("NOT_FOUND");
@@ -331,17 +331,17 @@ async function executeWebDAVPropfind(fileSystemId, entryPath, depth) {
 async function executeWebDAVHttpCall(fileSystemId, path, method, extraHeaders = {}) {
   const targetUrl = await getTargetUrl(fileSystemId, path);
   const credentials = await getAuth(fileSystemId);
-  
+
   const headers = {
     "Authorization": credentials,
     ...extraHeaders
   };
-  
+
   const response = await fetch(targetUrl, {
     method: method,
     headers: headers
   });
-  
+
   if (!response.ok) {
     if (response.status === 404) {
       throw new Error("NOT_FOUND");
@@ -357,7 +357,7 @@ async function executeWebDAVHttpCall(fileSystemId, path, method, extraHeaders = 
 async function executeWebDAVWrite(fileSystemId, filePath, bodyBuffer) {
   const targetUrl = await getTargetUrl(fileSystemId, filePath);
   const credentials = await getAuth(fileSystemId);
-  
+
   const response = await fetch(targetUrl, {
     method: "PUT",
     headers: {
@@ -366,7 +366,7 @@ async function executeWebDAVWrite(fileSystemId, filePath, bodyBuffer) {
     },
     body: bodyBuffer
   });
-  
+
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) {
       throw new Error("ACCESS_DENIED");
@@ -394,7 +394,7 @@ chrome.fileSystemProvider.onGetMetadataRequested.addListener(async (options, onS
       });
       return;
     }
-    
+
     const meta = await executeWebDAVPropfind(options.fileSystemId, options.entryPath, 0);
     onSuccess({
       isDirectory: meta.isDirectory,
@@ -419,7 +419,7 @@ chrome.fileSystemProvider.onReadDirectoryRequested.addListener(async (options, o
   try {
     checkOnline();
     const list = await executeWebDAVPropfind(options.fileSystemId, options.directoryPath, 1);
-    
+
     // Remove the parent directory itself from the listing array
     const parentPath = options.directoryPath;
     const filteredList = list
@@ -434,7 +434,7 @@ chrome.fileSystemProvider.onReadDirectoryRequested.addListener(async (options, o
         size: item.size,
         modificationTime: item.modificationTime
       }));
-      
+
     onSuccess(filteredList, false);
   } catch (err) {
     console.error("onReadDirectoryRequested error:", err);
@@ -448,7 +448,7 @@ chrome.fileSystemProvider.onOpenFileRequested.addListener(async (options, onSucc
   try {
     checkOnline();
     let buffer = new Uint8Array(0);
-    
+
     // Pre-load content for WRITE mode so we support partial edits and appends
     if (options.mode === "WRITE") {
       try {
@@ -466,14 +466,14 @@ chrome.fileSystemProvider.onOpenFileRequested.addListener(async (options, onSucc
         console.log("Pre-fetch failed or file is new, initializing empty buffer.", e);
       }
     }
-    
+
     const handle = {
       filePath: options.filePath,
       mode: options.mode,
       buffer: buffer,
       isDirty: false
     };
-    
+
     openFileHandles.set(options.requestId, handle);
     await saveHandleToStorage(options.requestId, handle);
     onSuccess();
@@ -498,7 +498,7 @@ chrome.fileSystemProvider.onReadFileRequested.addListener(async (options, onSucc
     const targetUrl = await getTargetUrl(options.fileSystemId, handle.filePath);
     const credentials = await getAuth(options.fileSystemId);
     const rangeHeader = `bytes=${options.offset}-${options.offset + options.length - 1}`;
-    
+
     const response = await fetch(targetUrl, {
       method: "GET",
       headers: {
@@ -549,7 +549,7 @@ chrome.fileSystemProvider.onCloseFileRequested.addListener(async (options, onSuc
       console.log("Flushing dirty buffer to WebDAV server for path:", handle.filePath);
       await executeWebDAVWrite(options.fileSystemId, handle.filePath, handle.buffer);
     }
-    
+
     openFileHandles.delete(options.openRequestId);
     await removeHandleFromStorage(options.openRequestId);
     onSuccess();
@@ -573,18 +573,18 @@ chrome.fileSystemProvider.onWriteFileRequested.addListener(async (options, onSuc
 
     const chunk = new Uint8Array(options.data);
     const endPosition = options.offset + chunk.length;
-    
+
     // Dynamically resize buffer to accommodate incoming offsets
     if (endPosition > handle.buffer.length) {
       const newBuffer = new Uint8Array(endPosition);
       newBuffer.set(handle.buffer);
       handle.buffer = newBuffer;
     }
-    
+
     // Inject chunk at designated offset
     handle.buffer.set(chunk, options.offset);
     handle.isDirty = true;
-    
+
     // Save state update to storage to survive SW restarts
     await saveHandleToStorage(options.openRequestId, handle);
     onSuccess();
@@ -725,12 +725,12 @@ chrome.fileSystemProvider.onUnmountRequested.addListener(async (options, onSucce
 chrome.fileSystemProvider.onMountRequested.addListener((onSuccess, onError) => {
   console.log("onMountRequested triggered");
   pendingMountRequest = { success: onSuccess, error: onError };
-  
+
   chrome.windows.create({
     url: chrome.runtime.getURL("ui/popup.html?mode=mount"),
     type: "popup",
-    width: 412,
-    height: 520
+    width: 390,
+    height: 540
   }, (win) => {
     if (win) {
       activeWindowId = win.id;
@@ -744,12 +744,12 @@ chrome.fileSystemProvider.onConfigureRequested.addListener((options, onSuccess, 
   const { fileSystemId, requestId } = options;
   console.log(`onConfigureRequested triggered for system: ${fileSystemId}, requestId: ${requestId}`);
   pendingConfigureRequests.set(requestId, { success: onSuccess, error: onError });
-  
+
   chrome.windows.create({
     url: chrome.runtime.getURL(`ui/popup.html?mode=configure&fileSystemId=${encodeURIComponent(fileSystemId)}&requestId=${requestId}`),
     type: "popup",
-    width: 412,
-    height: 520
+    width: 400,
+    height: 530
   }, (win) => {
     if (win) {
       activeWindowId = win.id;
@@ -796,7 +796,7 @@ chrome.webRequest.onAuthRequired.addListener(
           callback({ cancel: true });
           return;
         }
-      } catch (e) {}
+      } catch (e) { }
     }
     callback({});
   },
