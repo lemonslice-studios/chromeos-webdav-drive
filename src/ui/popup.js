@@ -29,7 +29,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (mountBtnSpan) {
       mountBtnSpan.textContent = 'Save Connection';
     }
-    
+
     try {
       const data = await chrome.storage.local.get(fileSystemId);
       const conn = data[fileSystemId];
@@ -39,7 +39,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         davPasswordInput.value = conn.password || '';
       }
     } catch (err) {
-      console.error("Failed to load existing configuration:", err);
+      console.warn("Failed to load existing configuration:", err);
     }
   }
 
@@ -76,7 +76,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Prepare UI state for loading
     mountBtn.disabled = true;
     statusContainer.style.display = 'flex';
-    
+
     // Reset status styles from any previous failed attempts
     statusContainer.style.background = '';
     statusContainer.style.borderColor = '';
@@ -91,7 +91,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
       const urlObj = new URL(url);
       host = urlObj.hostname;
-    } catch (e) {}
+    } catch (e) { }
 
     if (host) {
       try {
@@ -133,38 +133,38 @@ document.addEventListener('DOMContentLoaded', async () => {
           throw new Error(`Server returned HTTP ${response.status}`);
         }
       }
-      
+
       // Clean up temporary validation rules (any saved connections will be registered permanently later)
       try {
         await chrome.runtime.sendMessage({ type: "CLEAN_VALIDATION" });
-      } catch (e) {}
+      } catch (e) { }
     } catch (err) {
-      console.error("Connection validation failed:", err);
-      
+      console.warn("Connection validation failed:", err);
+
       // Clean up temporary validation rules
       try {
         await chrome.runtime.sendMessage({ type: "CLEAN_VALIDATION" });
-      } catch (e) {}
+      } catch (e) { }
 
       let errMsg = err.message || err;
       if (err instanceof TypeError) {
         errMsg = "Failed to connect to server. Check URL or internet connection.";
       }
-      
+
       // Update UI with connection failure state using M3 error styling
       statusText.textContent = `Connection Failed: ${errMsg}`;
       statusContainer.style.background = 'var(--md-sys-color-error-container)';
       statusContainer.style.borderColor = 'var(--md-sys-color-error)';
       statusText.style.color = 'var(--md-sys-color-on-error-container)';
       if (statusIcon) statusIcon.style.display = 'none';
-      
+
       mountBtn.disabled = false;
       return; // Stop here, do not save or mount
     }
 
     if (isConfigureMode) {
       statusText.textContent = 'Updating connection settings...';
-      
+
       try {
         // Save connection parameters to chrome.storage.local
         await chrome.storage.local.set({
@@ -188,10 +188,10 @@ document.addEventListener('DOMContentLoaded', async () => {
           }, 500);
         });
       } catch (err) {
-        console.error("Storage update error:", err);
+        console.warn("Storage update error:", err);
         statusText.textContent = `Error: ${err.message || err}`;
         mountBtn.disabled = false;
-        
+
         // Notify failure to service worker
         chrome.runtime.sendMessage({
           type: "CONFIGURE_COMPLETED",
@@ -204,7 +204,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (!fileSystemId) {
         fileSystemId = "webdav_" + Date.now();
       }
-      
+
       statusText.textContent = 'Saving connection settings...';
 
       try {
@@ -216,7 +216,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             displayName: displayName
           }
         });
-        
+
         statusText.textContent = 'Mounting drive to Files App...';
 
         // Request ChromeOS FSP mount
@@ -233,9 +233,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             statusContainer.style.borderColor = 'var(--md-sys-color-error)';
             statusText.style.color = 'var(--md-sys-color-on-error-container)';
             if (statusIcon) statusIcon.style.display = 'none';
-            
+
             mountBtn.disabled = false;
-            
+
             // Notify failure to service worker
             chrome.runtime.sendMessage({
               type: "MOUNT_COMPLETED",
@@ -244,7 +244,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
           } else {
             statusText.textContent = 'Mount Successful! Closing...';
-            
+
             // Notify success to service worker
             chrome.runtime.sendMessage({
               type: "MOUNT_COMPLETED",
@@ -257,10 +257,10 @@ document.addEventListener('DOMContentLoaded', async () => {
           }
         });
       } catch (err) {
-        console.error("Storage error:", err);
+        console.warn("Storage error:", err);
         statusText.textContent = `Error: ${err.message || err}`;
         mountBtn.disabled = false;
-        
+
         // Notify failure to service worker
         chrome.runtime.sendMessage({
           type: "MOUNT_COMPLETED",

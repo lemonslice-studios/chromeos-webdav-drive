@@ -2,8 +2,17 @@
   "manifest_version": 3,
   "name": "WebDAV Drive",
   "version": "0.1.0",
-  "permissions": ["fileSystemProvider", "storage", "unlimitedStorage", "webRequest", "webRequestAuthProvider"],
-  "host_permissions": ["<all_urls>"],
+  "description": "A native WebDAV File System Provider for ChromeOS. It mounts remote WebDAV shares into the ChromeOS Files App.",
+  "permissions": [
+    "fileSystemProvider",
+    "storage",
+    "unlimitedStorage",
+    "webRequest",
+    "webRequestAuthProvider"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
   "background": {
     "service_worker": "service_worker.js",
     "type": "module"
