@@ -302,7 +302,8 @@ async function executeWebDAVPropfind(fileSystemId, entryPath, depth) {
       "Depth": depth.toString(),
       "Content-Type": 'application/xml; charset="utf-8"'
     },
-    body: body
+    body: body,
+    credentials: "omit"
   });
 
   if (!response.ok) {
@@ -339,7 +340,8 @@ async function executeWebDAVHttpCall(fileSystemId, path, method, extraHeaders = 
 
   const response = await fetch(targetUrl, {
     method: method,
-    headers: headers
+    headers: headers,
+    credentials: "omit"
   });
 
   if (!response.ok) {
@@ -364,7 +366,8 @@ async function executeWebDAVWrite(fileSystemId, filePath, bodyBuffer) {
       "Authorization": credentials,
       "Content-Type": "application/octet-stream"
     },
-    body: bodyBuffer
+    body: bodyBuffer,
+    credentials: "omit"
   });
 
   if (!response.ok) {
@@ -456,7 +459,8 @@ chrome.fileSystemProvider.onOpenFileRequested.addListener(async (options, onSucc
         const credentials = await getAuth(options.fileSystemId);
         const response = await fetch(targetUrl, {
           method: "GET",
-          headers: { "Authorization": credentials }
+          headers: { "Authorization": credentials },
+          credentials: "omit"
         });
         if (response.ok) {
           const ab = await response.arrayBuffer();
@@ -504,7 +508,8 @@ chrome.fileSystemProvider.onReadFileRequested.addListener(async (options, onSucc
       headers: {
         "Authorization": credentials,
         "Range": rangeHeader
-      }
+      },
+      credentials: "omit"
     });
 
     if (response.status === 200 || response.status === 206) {
@@ -612,7 +617,10 @@ chrome.fileSystemProvider.onTruncateRequested.addListener(async (options, onSucc
       // Direct Truncate roundtrip (rare under standard FSP flows, but supported)
       const targetUrl = await getTargetUrl(options.fileSystemId, options.filePath);
       const credentials = await getAuth(options.fileSystemId);
-      const response = await fetch(targetUrl, { headers: { "Authorization": credentials } });
+      const response = await fetch(targetUrl, {
+        headers: { "Authorization": credentials },
+        credentials: "omit"
+      });
       let data = new ArrayBuffer(0);
       if (response.ok) {
         data = await response.arrayBuffer();

@@ -121,7 +121,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           "Depth": "0",
           "Content-Type": 'application/xml; charset="utf-8"'
         },
-        body: body
+        body: body,
+        credentials: "omit"
       });
 
       if (!response.ok) {
