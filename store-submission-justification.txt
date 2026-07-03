@@ -1,0 +1,14 @@
+Chrome Web Store Permission Justification
+
+Permission: "host_permissions": ["<all_urls>"]
+
+Justification Text:
+------------------
+The "WebDAV Drive" extension is a general-purpose WebDAV client that allows users to mount any self-hosted or third-party WebDAV server (such as Nextcloud, ownCloud, Synology, UGREEN, SFtpGo, or custom servers) directly into the native ChromeOS Files App. 
+
+Because the target WebDAV endpoints are dynamic and configured individually by each user at runtime, the extension cannot declare a pre-defined static list of domain names in the manifest. The "<all_urls>" host permission is strictly required to:
+
+1. Enable the service worker to make connection checks and file system operations (PROPFIND, GET, PUT, MKCOL, MOVE, COPY, DELETE) to the user's self-hosted or custom remote WebDAV server.
+2. Allow the "webRequest" and "webRequestAuthProvider" APIs to intercept authentication challenges and successfully suppress browser-level Basic Auth credential dialog popups during connection validation for whatever hostname the user has entered.
+
+No user data, connection credentials, or file contents are sent to any external third-party or developer-controlled servers; the network permission is used exclusively to establish a direct connection to the user's specified storage service.

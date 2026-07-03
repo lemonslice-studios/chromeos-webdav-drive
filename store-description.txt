@@ -1,0 +1,34 @@
+WebDAV Drive: Native WebDAV Integration for ChromeOS
+
+Mount any WebDAV remote storage (Nextcloud, ownCloud, Synology, UGREEN NAS, SFtpGo, and more) directly into your Chromebook’s native Files app!
+
+***
+
+WebDAV Drive integrates remote storage into ChromeOS, letting you access and manage your cloud files alongside Google Drive and local Downloads. 
+
+Get started in seconds:
+1. Open your ChromeOS Files in MyFiles and select "Services" from the overflow menu
+2. Enter your HTTPS WebDAV endpoint URL and login credentials.
+3. Click "Mount Drive" and access your files instantly in the ChromeOS Files app!
+
+Why install WebDAV Drive?
+
+⚡ SEAMLESS CHROMEOS INTEGRATION
+Access your WebDAV files directly from the left sidebar of the native Files app (Ctrl + Alt + M). There are no third-party file manager windows or browser tabs required. Drag-and-drop files, preview images, and organize folders exactly like a local drive.
+
+📂 HIGH-PERFORMANCE FILE STREAMING
+No more waiting for whole files to download before you can open them! WebDAV Drive streams documents, videos, and music memory-efficiently using chunked-transfer protocols (HTTP Range headers), letting you preview or play media instantly.
+
+✏️ FULL READ-WRITE CAPABILITIES
+WebDAV Drive supports complete file management. Natively create new folders, write/edit files, rename, copy, move, and delete assets on your server.
+
+💾 CRASH-RESILIENT SESSION RECOVERY
+Designed for Manifest V3 reliability, the extension dynamically preserves active write handles in localized storage. Active transfers are kept safe from service worker sleep/wake cycles and network hiccups.
+
+🛡️ PRIVACY & SECURITY FIRST
+* Direct Connections: The extension communicates directly between your Chromebook and your WebDAV server. No intermediate cloud servers, proxies, telemetry, or tracking scripts are used.
+* HTTPS Only: Enforces strict HTTPS connections to keep your data and authentication secure in transit.
+* Sandboxed Storage: Credentials and temporary transfer buffers are stored in isolated local storage, encrypted on-disk by ChromeOS.
+* Eject-to-Purge: Ejecting the drive immediately and completely evicts all temporary cache files from your Chromebook.
+* Open Source: The codebase is fully open source and public, meaning you can inspect and verify how your credentials and files are handled.
+
