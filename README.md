@@ -15,6 +15,18 @@ A native WebDAV File System Provider (FSP) extension for ChromeOS. This extensio
 
 ---
 
+## Security, Trust & Open Source
+
+Accessing personal and enterprise storage solutions demands absolute trust. To give you full peace of mind when connecting to your WebDAV services:
+*   **Direct Architecture**: The extension establishes direct socket connections to your WebDAV server. No analytics, tracking codes, external API keys, or intermediate cloud servers are used.
+*   **Local Sandboxed Storage**: Connection parameters and credentials are kept strictly inside the extension's local sandboxed state (`chrome.storage.local`), which ChromeOS automatically encrypts on disk when your profile is locked.
+*   **Immediate Cache Eviction**: Dynamic local write buffers are automatically destroyed the moment you unmount or eject a drive, keeping your local disk clean.
+*   **Inspectable Codebase**: The entire codebase is open source and peer-reviewable so you can verify how your authentication tokens and files are handled.
+
+For complete details on data handling, refer to our [Privacy Policy](privacy_policy.md).
+
+---
+
 ## Getting Started (Developer Setup)
 
 1.  Open Chrome on your Chromebook and navigate to `chrome://extensions/`.
@@ -22,3 +34,10 @@ A native WebDAV File System Provider (FSP) extension for ChromeOS. This extensio
 3.  Click **Load unpacked** in the top-left and select this repository root folder containing `manifest.json`.
 4.  Open the Extension tray, click **WebDAV Drive**, and enter your WebDAV endpoint and credentials.
 5.  Launch the Files app (`Ctrl + Alt + M`) to access your mounted drive.
+
+---
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
+

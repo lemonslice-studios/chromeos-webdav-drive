@@ -46,6 +46,7 @@ async function saveHandleToStorage(handleId, handle) {
     const base64Buffer = uint8ArrayToBase64(handle.buffer);
     await chrome.storage.local.set({
       [key]: {
+        fileSystemId: handle.fileSystemId,
         filePath: handle.filePath,
         mode: handle.mode,
         buffer: base64Buffer, // Store base64 string
@@ -67,15 +68,30 @@ async function removeHandleFromStorage(handleId) {
   }
 }
 
-// Restore handles from storage during service worker startup
+// Restore handles from storage during service worker startup, cleaning up stale ones
 async function restoreOpenFileHandles() {
   try {
+    const activeMounts = await new Promise((resolve) => {
+      chrome.fileSystemProvider.getAll((systems) => {
+        resolve(new Set((systems || []).map(s => s.fileSystemId)));
+      });
+    });
+
     const allData = await chrome.storage.local.get(null);
     for (const [key, value] of Object.entries(allData)) {
       if (key.startsWith("handle_")) {
         const handleId = parseInt(key.substring(7), 10);
+
+        // Clean up handle if the file system is no longer mounted
+        if (!value.fileSystemId || !activeMounts.has(value.fileSystemId)) {
+          console.log(`Cleaning up stale/orphaned file handle from storage: ${key}`);
+          await chrome.storage.local.remove(key);
+          continue;
+        }
+
         const buffer = base64ToUint8Array(value.buffer);
         openFileHandles.set(handleId, {
+          fileSystemId: value.fileSystemId,
           filePath: value.filePath,
           mode: value.mode,
           buffer: buffer,
@@ -103,12 +119,29 @@ async function getConnection(fileSystemId) {
   if (!conn) {
     throw new Error("NOT_FOUND");
   }
+  // Defense-in-depth: Ensure URL is HTTPS and does not contain credentials
+  if (!conn.url || !conn.url.toLowerCase().startsWith("https://")) {
+    throw new Error("ACCESS_DENIED");
+  }
+  try {
+    const urlObj = new URL(conn.url);
+    if (urlObj.username || urlObj.password) {
+      throw new Error("ACCESS_DENIED");
+    }
+  } catch (e) {
+    throw new Error("ACCESS_DENIED");
+  }
   return conn;
 }
 
-// Generate the Basic auth header
+// Generate the Basic auth header (Unicode/UTF-8 safe)
 function getAuthHeader(username, password) {
-  const creds = btoa(`${username}:${password}`);
+  const bytes = new TextEncoder().encode(`${username}:${password}`);
+  let binary = "";
+  for (let i = 0; i < bytes.byteLength; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  const creds = btoa(binary);
   return `Basic ${creds}`;
 }
 
@@ -472,6 +505,7 @@ chrome.fileSystemProvider.onOpenFileRequested.addListener(async (options, onSucc
     }
 
     const handle = {
+      fileSystemId: options.fileSystemId,
       filePath: options.filePath,
       mode: options.mode,
       buffer: buffer,
@@ -706,16 +740,34 @@ chrome.fileSystemProvider.onCopyEntryRequested.addListener(async (options, onSuc
   }
 });
 
+// Clean up all cached file handles for a specific filesystem upon unmount
+async function cleanupFileSystemHandles(fileSystemId) {
+  try {
+    const allData = await chrome.storage.local.get(null);
+    for (const [key, value] of Object.entries(allData)) {
+      if (key.startsWith("handle_") && value.fileSystemId === fileSystemId) {
+        const handleId = parseInt(key.substring(7), 10);
+        openFileHandles.delete(handleId);
+        await chrome.storage.local.remove(key);
+        console.log(`Cleaned up handle ${key} for unmounted filesystem ${fileSystemId}`);
+      }
+    }
+  } catch (err) {
+    console.error(`Failed to clean up handles for filesystem ${fileSystemId}:`, err);
+  }
+}
+
 // Unmount Listener
 chrome.fileSystemProvider.onUnmountRequested.addListener(async (options, onSuccess, onError) => {
   console.log("Unmount requested for file system:", options.fileSystemId);
   try {
-    chrome.fileSystemProvider.unmount({ fileSystemId: options.fileSystemId }, () => {
+    chrome.fileSystemProvider.unmount({ fileSystemId: options.fileSystemId }, async () => {
       if (chrome.runtime.lastError) {
         console.error("Unmount failed:", chrome.runtime.lastError.message);
         onError("FAILED");
       } else {
         console.log("Unmount successful.");
+        await cleanupFileSystemHandles(options.fileSystemId);
         onSuccess();
       }
     });

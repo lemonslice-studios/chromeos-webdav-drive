@@ -52,12 +52,37 @@ document.addEventListener('DOMContentLoaded', async () => {
   mountForm.addEventListener('submit', async (e) => {
     e.preventDefault();
 
-    const url = davUrlInput.value.trim();
-    const username = davUserInput.value.trim();
-    const password = davPasswordInput.value.trim();
+    const rawUrl = davUrlInput.value.trim();
+    let username = davUserInput.value.trim();
+    let password = davPasswordInput.value.trim();
+
+    // Parse and clean the URL (strip embedded credentials for security)
+    let cleanedUrl = rawUrl;
+    try {
+      const urlObj = new URL(rawUrl);
+      if (urlObj.username || urlObj.password) {
+        if (!username && urlObj.username) {
+          username = decodeURIComponent(urlObj.username);
+          davUserInput.value = username;
+        }
+        if (!password && urlObj.password) {
+          password = decodeURIComponent(urlObj.password);
+          davPasswordInput.value = password;
+        }
+        urlObj.username = '';
+        urlObj.password = '';
+        cleanedUrl = urlObj.toString();
+        davUrlInput.value = cleanedUrl; // Update input field to show the clean URL
+      }
+    } catch (err) {
+      urlError.textContent = 'Invalid URL structure';
+      davUrlInput.style.borderColor = 'var(--text-error)';
+      davUrlInput.focus();
+      return;
+    }
 
     // 1. Validate that the URL begins with https://
-    if (!url.toLowerCase().startsWith('https://')) {
+    if (!cleanedUrl.toLowerCase().startsWith('https://')) {
       urlError.textContent = 'URL must begin with https:// for secure transport';
       davUrlInput.style.borderColor = 'var(--text-error)';
       davUrlInput.focus();
@@ -67,7 +92,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Determine displayName dynamically from the host if not already set
     let displayName = "WebDAV Remote";
     try {
-      const urlObj = new URL(url);
+      const urlObj = new URL(cleanedUrl);
       displayName = `WebDAV: ${urlObj.hostname}`;
     } catch (e) {
       displayName = "WebDAV Remote";
@@ -89,7 +114,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Register temporary netRequest rule for the validation host
     let host = "";
     try {
-      const urlObj = new URL(url);
+      const urlObj = new URL(cleanedUrl);
       host = urlObj.hostname;
     } catch (e) { }
 
@@ -106,7 +131,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Verify connection details before mounting/saving
     try {
-      const authHeader = `Basic ${btoa(`${username}:${password}`)}`;
+      // Generate Unicode-safe basic auth header
+      const bytes = new TextEncoder().encode(`${username}:${password}`);
+      let binary = "";
+      for (let i = 0; i < bytes.byteLength; i++) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      const authHeader = `Basic ${btoa(binary)}`;
+
       const body = `<?xml version="1.0" encoding="utf-8" ?>
 <d:propfind xmlns:d="DAV:">
   <d:prop>
@@ -114,7 +146,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   </d:prop>
 </d:propfind>`;
 
-      const response = await fetch(url, {
+      const response = await fetch(cleanedUrl, {
         method: "PROPFIND",
         headers: {
           "Authorization": authHeader,
@@ -170,7 +202,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Save connection parameters to chrome.storage.local
         await chrome.storage.local.set({
           [fileSystemId]: {
-            url: url,
+            url: cleanedUrl,
             username: username,
             password: password,
             displayName: displayName
@@ -211,7 +243,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       try {
         await chrome.storage.local.set({
           [fileSystemId]: {
-            url: url,
+            url: cleanedUrl,
             username: username,
             password: password,
             displayName: displayName
