@@ -23,7 +23,7 @@ Accessing personal and enterprise storage solutions demands absolute trust. To g
 *   **Immediate Cache Eviction**: Dynamic local write buffers are automatically destroyed the moment you unmount or eject a drive, keeping your local disk clean.
 *   **Inspectable Codebase**: The entire codebase is open source and peer-reviewable so you can verify how your authentication tokens and files are handled.
 
-For complete details on data handling, refer to our [Privacy Policy](privacy_policy.md).
+For complete details on data handling, refer to our [Privacy Policy](PRIVACY.md).
 
 ---
 
