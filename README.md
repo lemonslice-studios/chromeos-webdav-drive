@@ -2,6 +2,13 @@
 
 A native WebDAV File System Provider (FSP) extension for ChromeOS. This extension mounts remote WebDAV shares (such as Nextcloud, UGREEN NAS, or SFtpGo) directly into the navigation sidebar of the native ChromeOS Files App.
 
+<a href="https://chromewebstore.google.com/detail/cglpnokgfkmigdbjgkpghnfnanhondhe?utm_source=item-share-cb">
+  <picture>
+    <source srcset="https://chromeos.dev/badges/en/dark.svg" media="(prefers-color-scheme: dark)">
+    <img src="https://chromeos.dev/badges/en/secondary.svg" alt="Add to Chromebook"/>
+  </picture>
+</a>
+
 ---
 
 ## Core Features
